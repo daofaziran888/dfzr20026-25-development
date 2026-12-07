@@ -34,6 +34,10 @@ class Store:
     def edit(self, module):
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                "INSERT OR IGNORE INTO modules VALUES (?,?)",
+                (module, json.dumps([], ensure_ascii=False)),
+            )
             records = self.read(db, module)
             token = self.active.set((db, module, records))
             try:
@@ -53,7 +57,16 @@ class Store:
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        with closing(self.connect()) as db:
+            return sorted(row[0] for row in db.execute("SELECT name FROM modules"))
+
+    def ensure(self, module):
+        """为动态模块（如结案台账）建行，缺失时以空列表起步。"""
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT OR IGNORE INTO modules VALUES (?,?)",
+                (module, json.dumps([], ensure_ascii=False)),
+            )
 
     def rows(self, module):
         active = self.active.get()
